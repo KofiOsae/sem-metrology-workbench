@@ -272,7 +272,7 @@ async def analyze(
         local=np.asarray(rectangular_overlay(analysis[y:y+h,x:x+w],boxes,rows)); overlay[y:y+h,x:x+w]=local
         if roi:warnings.append("Rectangular-array proposals and border rejection were restricted to the calibrated operator crop.")
     elif recipe in ("particles","single"):
-        target=roi if recipe=="single" and roi else (0,0,gray.shape[1],gray.shape[0]); x,y,w,h=target; crop=gray[y:y+h,x:x+w]
+        target=roi or (0,0,gray.shape[1],gray.shape[0]); x,y,w,h=target; crop=gray[y:y+h,x:x+w]
         nominal=None; template=None
         if ref:
             rx,ry,rw,rh=ref; nominal=float(np.sqrt(rw*rh)); template=gray[ry:ry+rh,rx:rx+rw]
@@ -307,13 +307,13 @@ async def analyze(
                 measurements.append(Measurement("Operator-guided lateral period",period_px*scale,"µm",f"ROI width divided by {layer_period_count} declared periods",1.0))
             overlay[y:y+h,x:x+w]=np.asarray(cross_section_overlay(crop_rgb,diagnostics)); warnings.append("Layer interfaces are automatic candidates and require operator review in the desktop edition.")
     else:raise HTTPException(400,"Unknown recipe")
-    for axis,hint in (("X",period_x_nm),("Y",period_y_nm)):
-        if hint>0:
-            keys=(f"Fundamental period {axis} (µm)",f"Period {axis} (µm)")
-            for row in rows:
-                for key in keys:
-                    if key in row:row[key]=hint/1000
-                row[f"Period {axis} confidence (%)"]=100.0
+    if roi:
+        for row in rows:
+            for key, offset in (("Centroid X (px)", roi[0]), ("Centroid Y (px)", roi[1])):
+                if key in row:
+                    row[key] += offset
+    if period_x_nm > 0 or period_y_nm > 0:
+        warnings.append("Expected periods are operator inputs, not measurements. This browser recipe reports the detected values without replacing them with the inputs.")
     class_model=_apply_population_classes(rows,recipe,class_mode)
     if class_model and not classes_confirmed:warnings.append(f"{class_model['count']} size classes proposed ({class_model['confidence']:.0%} confidence); operator confirmation required.")
     stats=measurement_statistics(measurements) if measurements else _numeric_stats(rows)
